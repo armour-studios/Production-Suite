@@ -1,4 +1,11 @@
 const EventEmitter = require('events');
+const fs = require('fs');
+const path = require('path');
+
+const STATE_FILE = path.join(__dirname, '../../state.json');
+
+// Keys that are runtime-only and should never be persisted
+const TRANSIENT_KEYS = ['obs', 'notification', 'lowerThird'];
 
 const defaultState = {
   tournament: {
@@ -77,7 +84,45 @@ const defaultState = {
 class StateStore extends EventEmitter {
   constructor() {
     super();
-    this.state = JSON.parse(JSON.stringify(defaultState));
+    this.state = this._load();
+    this._saveTimer = null;
+  }
+
+  _load() {
+    try {
+      const raw = fs.readFileSync(STATE_FILE, 'utf8');
+      const saved = JSON.parse(raw);
+      // Merge saved data over defaults so new keys added in code still appear
+      return this._mergeDeepClone(JSON.parse(JSON.stringify(defaultState)), saved);
+    } catch (_) {
+      return JSON.parse(JSON.stringify(defaultState));
+    }
+  }
+
+  _mergeDeepClone(target, source) {
+    for (const key of Object.keys(source)) {
+      if (TRANSIENT_KEYS.includes(key)) continue;
+      if (source[key] && typeof source[key] === 'object' && !Array.isArray(source[key])) {
+        if (!target[key] || typeof target[key] !== 'object') target[key] = {};
+        this._mergeDeepClone(target[key], source[key]);
+      } else {
+        target[key] = source[key];
+      }
+    }
+    return target;
+  }
+
+  _scheduleSave() {
+    clearTimeout(this._saveTimer);
+    this._saveTimer = setTimeout(() => this._persist(), 500);
+  }
+
+  _persist() {
+    const toSave = {};
+    for (const key of Object.keys(this.state)) {
+      if (!TRANSIENT_KEYS.includes(key)) toSave[key] = this.state[key];
+    }
+    fs.writeFile(STATE_FILE, JSON.stringify(toSave, null, 2), () => {});
   }
 
   getState() {
@@ -91,11 +136,14 @@ class StateStore extends EventEmitter {
       obj = obj[keys[i]];
     }
     obj[keys[keys.length - 1]] = value;
+    if (!TRANSIENT_KEYS.includes(keys[0])) this._scheduleSave();
     this.emit('change', this.state);
   }
 
   patchDeep(updates) {
     this._mergeDeep(this.state, updates);
+    const topKeys = Object.keys(updates);
+    if (topKeys.some(k => !TRANSIENT_KEYS.includes(k))) this._scheduleSave();
     this.emit('change', this.state);
   }
 
@@ -112,6 +160,7 @@ class StateStore extends EventEmitter {
 
   resetMatch() {
     this.state.currentMatch = JSON.parse(JSON.stringify(defaultState.currentMatch));
+    this._scheduleSave();
     this.emit('change', this.state);
   }
 
@@ -119,6 +168,7 @@ class StateStore extends EventEmitter {
     this.state.currentMatch.team1.score = 0;
     this.state.currentMatch.team2.score = 0;
     this.state.currentMatch.gameHistory = [];
+    this._scheduleSave();
     this.emit('change', this.state);
   }
 
@@ -129,6 +179,7 @@ class StateStore extends EventEmitter {
       winner: team,
       timestamp: Date.now(),
     });
+    this._scheduleSave();
     this.emit('change', this.state);
     return this.state.currentMatch[team].score;
   }
@@ -139,6 +190,7 @@ class StateStore extends EventEmitter {
       this.state.currentMatch[team].score -= 1;
       this.state.currentMatch.gameHistory.pop();
     }
+    this._scheduleSave();
     this.emit('change', this.state);
     return this.state.currentMatch[team].score;
   }
