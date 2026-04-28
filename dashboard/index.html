@@ -1,0 +1,344 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>RL Broadcast Suite — Production Dashboard</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/dashboard.css">
+</head>
+<body>
+<div id="app">
+
+  <!-- ── Header ── -->
+  <header>
+    <div class="header-logo">RL<span> Broadcast Suite</span></div>
+    <div id="tournament-name" style="font-size:12px;color:var(--text-muted);font-weight:600;"></div>
+    <div class="header-spacer"></div>
+    <div id="match-status-badge" class="status-badge pending">Standby</div>
+    <div class="ws-indicator">
+      <div id="ws-dot" class="ws-dot"></div>
+      <span id="ws-label">Disconnected</span>
+    </div>
+  </header>
+
+  <!-- ── Left sidebar: Tournament & Sets ── -->
+  <aside id="sidebar-left">
+
+    <!-- Tournament Load -->
+    <div class="panel">
+      <div class="panel-header">Tournament</div>
+      <div class="panel-body">
+        <div class="form-group">
+          <label>start.gg Slug</label>
+          <input type="text" id="tournament-slug" placeholder="e.g. rlcs-2024-major">
+        </div>
+        <button class="btn btn-primary btn-full" onclick="app.loadTournament()">Load Tournament</button>
+
+        <div id="event-selector" class="form-group mt-8 hidden">
+          <label>Event</label>
+          <select id="event-select" onchange="app.setEvent()"></select>
+        </div>
+
+        <div class="row mt-8" id="tournament-actions" style="display:none;">
+          <button class="btn btn-ghost btn-sm" style="flex:1" onclick="app.fetchSets()">Load Sets</button>
+          <button class="btn btn-ghost btn-sm" style="flex:1" onclick="app.fetchStandings()">Standings</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Sets/Bracket -->
+    <div class="panel" style="flex:1;">
+      <div class="panel-header">
+        <span>Bracket Sets</span>
+        <button class="btn btn-ghost btn-sm" onclick="app.fetchSets()">↻</button>
+      </div>
+      <div class="panel-body" style="padding:8px;">
+        <div id="sets-list">
+          <div class="text-muted text-sm" style="padding:8px;">Load a tournament to see sets.</div>
+        </div>
+      </div>
+    </div>
+
+  </aside>
+
+  <!-- ── Main: Match Control ── -->
+  <main id="main-content">
+
+    <!-- Live Match Control -->
+    <div class="panel">
+      <div class="panel-header">
+        <span>Live Match</span>
+        <div class="row" style="gap:6px;">
+          <select id="bestof-select" onchange="app.setBestOf()" style="width:90px;padding:4px 6px;">
+            <option value="3">Best of 3</option>
+            <option value="5" selected>Best of 5</option>
+            <option value="7">Best of 7</option>
+          </select>
+          <input type="text" id="round-input" placeholder="Round label" style="width:140px;padding:4px 8px;" oninput="app.setRound()">
+        </div>
+      </div>
+
+      <!-- Score control -->
+      <div class="score-control">
+        <!-- Team 1 -->
+        <div class="team-score-block">
+          <div id="t1-color-bar" style="width:60px;height:3px;border-radius:2px;background:#ff4500;"></div>
+          <div id="t1-score-name" class="score-team-name" style="color:#ff4500;">TEAM 1</div>
+          <div id="t1-score" class="score-display" style="color:#ff4500;">0</div>
+          <div class="score-btns">
+            <button class="btn btn-danger btn-sm" onclick="app.decrementScore(1)">−</button>
+            <button class="btn btn-primary btn-sm" onclick="app.incrementScore(1)">+ Goal</button>
+          </div>
+        </div>
+
+        <div class="vs-divider">VS</div>
+
+        <!-- Team 2 -->
+        <div class="team-score-block">
+          <div id="t2-color-bar" style="width:60px;height:3px;border-radius:2px;background:#1e90ff;"></div>
+          <div id="t2-score-name" class="score-team-name" style="color:#1e90ff;">TEAM 2</div>
+          <div id="t2-score" class="score-display" style="color:#1e90ff;">0</div>
+          <div class="score-btns">
+            <button class="btn btn-secondary btn-sm" onclick="app.incrementScore(2)">+ Goal</button>
+            <button class="btn btn-danger btn-sm" onclick="app.decrementScore(2)">−</button>
+          </div>
+        </div>
+      </div>
+
+      <div style="padding:0 16px 16px;display:flex;gap:8px;justify-content:center;">
+        <button class="btn btn-ghost btn-sm" onclick="app.resetScores()">Reset Scores</button>
+        <button class="btn btn-ghost btn-sm" onclick="app.resetMatch()">Reset Match</button>
+        <select id="status-select" onchange="app.setStatus()" style="padding:4px 8px;width:130px;">
+          <option value="pending">Pending</option>
+          <option value="in_progress">In Progress</option>
+          <option value="completed">Completed</option>
+        </select>
+      </div>
+    </div>
+
+    <!-- Team Configuration (tabs) -->
+    <div class="panel">
+      <div class="tabs">
+        <button class="tab-btn active" onclick="app.switchTab('team1-tab', this)">Team 1</button>
+        <button class="tab-btn" onclick="app.switchTab('team2-tab', this)">Team 2</button>
+        <button class="tab-btn" onclick="app.switchTab('notify-tab', this)">Notifications</button>
+        <button class="tab-btn" onclick="app.switchTab('theme-tab', this)">Theme</button>
+      </div>
+
+      <!-- Team 1 config -->
+      <div id="team1-tab" class="tab-content active panel-body">
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;">
+          <div class="form-group">
+            <label>Team Name</label>
+            <input type="text" id="t1-name" placeholder="Team 1" oninput="app.updateTeam(1)">
+          </div>
+          <div class="form-group">
+            <label>Color</label>
+            <input type="color" id="t1-color" value="#ff4500" oninput="app.updateTeam(1)">
+          </div>
+          <div class="form-group">
+            <label>Logo URL</label>
+            <input type="url" id="t1-logo" placeholder="https://..." oninput="app.updateTeam(1)">
+          </div>
+          <div class="form-group">
+            <label>Seed</label>
+            <input type="number" id="t1-seed" placeholder="1" oninput="app.updateTeam(1)">
+          </div>
+          <div class="form-group">
+            <label>Wins</label>
+            <input type="number" id="t1-wins" value="0" min="0" oninput="app.updateTeam(1)">
+          </div>
+          <div class="form-group">
+            <label>Losses</label>
+            <input type="number" id="t1-losses" value="0" min="0" oninput="app.updateTeam(1)">
+          </div>
+        </div>
+        <div class="form-group">
+          <label>Roster (one per line: Tag, Prefix Tag)</label>
+          <textarea id="t1-roster" rows="4" placeholder="PlayerTag&#10;ORG PlayerTag" oninput="app.updateTeam(1)"></textarea>
+        </div>
+      </div>
+
+      <!-- Team 2 config -->
+      <div id="team2-tab" class="tab-content panel-body">
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;">
+          <div class="form-group">
+            <label>Team Name</label>
+            <input type="text" id="t2-name" placeholder="Team 2" oninput="app.updateTeam(2)">
+          </div>
+          <div class="form-group">
+            <label>Color</label>
+            <input type="color" id="t2-color" value="#1e90ff" oninput="app.updateTeam(2)">
+          </div>
+          <div class="form-group">
+            <label>Logo URL</label>
+            <input type="url" id="t2-logo" placeholder="https://..." oninput="app.updateTeam(2)">
+          </div>
+          <div class="form-group">
+            <label>Seed</label>
+            <input type="number" id="t2-seed" placeholder="2" oninput="app.updateTeam(2)">
+          </div>
+          <div class="form-group">
+            <label>Wins</label>
+            <input type="number" id="t2-wins" value="0" min="0" oninput="app.updateTeam(2)">
+          </div>
+          <div class="form-group">
+            <label>Losses</label>
+            <input type="number" id="t2-losses" value="0" min="0" oninput="app.updateTeam(2)">
+          </div>
+        </div>
+        <div class="form-group">
+          <label>Roster (one per line: Tag, Prefix Tag)</label>
+          <textarea id="t2-roster" rows="4" placeholder="PlayerTag&#10;ORG PlayerTag" oninput="app.updateTeam(2)"></textarea>
+        </div>
+      </div>
+
+      <!-- Notifications -->
+      <div id="notify-tab" class="tab-content panel-body">
+        <div class="form-group">
+          <label>Lower Third Line 1</label>
+          <input type="text" id="lt-line1" placeholder="Player / Caster Name">
+        </div>
+        <div class="form-group">
+          <label>Lower Third Line 2</label>
+          <input type="text" id="lt-line2" placeholder="Role / Team">
+        </div>
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
+          <div class="form-group">
+            <label>Type</label>
+            <select id="lt-type">
+              <option value="player">Player</option>
+              <option value="caster">Caster</option>
+              <option value="analyst">Analyst</option>
+              <option value="team">Team</option>
+              <option value="sponsor">Sponsor</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label>Logo URL (optional)</label>
+            <input type="url" id="lt-logo-url" placeholder="https://...">
+          </div>
+        </div>
+        <div class="row mt-8">
+          <button class="btn btn-primary" style="flex:1" onclick="app.showLowerThird()">Show Lower Third</button>
+          <button class="btn btn-ghost" style="flex:1" onclick="app.hideLowerThird()">Hide</button>
+        </div>
+        <hr style="border:none;border-top:1px solid var(--border);margin:16px 0;">
+        <div class="form-group">
+          <label>Custom Notification</label>
+          <input type="text" id="notif-message" placeholder="Message text">
+        </div>
+        <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;">
+          <button class="btn btn-ghost btn-sm" onclick="app.sendNotification('goal', 1)">⚽ T1 Goal</button>
+          <button class="btn btn-ghost btn-sm" onclick="app.sendNotification('goal', 2)">⚽ T2 Goal</button>
+          <button class="btn btn-ghost btn-sm" onclick="app.sendCustomNotification()">Send Custom</button>
+        </div>
+      </div>
+
+      <!-- Theme -->
+      <div id="theme-tab" class="tab-content panel-body">
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;">
+          <div class="form-group">
+            <label>Primary Color</label>
+            <input type="color" id="theme-primary" value="#ff4500" oninput="app.updateTheme()">
+          </div>
+          <div class="form-group">
+            <label>Secondary Color</label>
+            <input type="color" id="theme-secondary" value="#1e90ff" oninput="app.updateTheme()">
+          </div>
+          <div class="form-group">
+            <label>Accent Color</label>
+            <input type="color" id="theme-accent" value="#ffffff" oninput="app.updateTheme()">
+          </div>
+        </div>
+        <div class="row mt-8" style="gap:12px;">
+          <label style="display:flex;align-items:center;gap:6px;cursor:pointer;text-transform:none;letter-spacing:0;">
+            <input type="checkbox" id="show-logos" checked onchange="app.updateTheme()"> Show Logos
+          </label>
+          <label style="display:flex;align-items:center;gap:6px;cursor:pointer;text-transform:none;letter-spacing:0;">
+            <input type="checkbox" id="show-records" checked onchange="app.updateTheme()"> Show Records
+          </label>
+          <label style="display:flex;align-items:center;gap:6px;cursor:pointer;text-transform:none;letter-spacing:0;">
+            <input type="checkbox" id="animations" checked onchange="app.updateTheme()"> Animations
+          </label>
+        </div>
+      </div>
+    </div>
+
+  </main>
+
+  <!-- ── Right sidebar: OBS & Overlays ── -->
+  <aside id="sidebar-right">
+
+    <!-- OBS Connection -->
+    <div class="panel">
+      <div class="panel-header">
+        <span>OBS WebSocket</span>
+        <div id="obs-status-dot" class="ws-dot"></div>
+      </div>
+      <div class="panel-body">
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;">
+          <div class="form-group">
+            <label>Host</label>
+            <input type="text" id="obs-host" value="localhost" placeholder="localhost">
+          </div>
+          <div class="form-group">
+            <label>Port</label>
+            <input type="number" id="obs-port" value="4455" placeholder="4455">
+          </div>
+        </div>
+        <div class="form-group">
+          <label>Password</label>
+          <input type="text" id="obs-password" placeholder="obs password">
+        </div>
+        <div class="row">
+          <button class="btn btn-success btn-sm" style="flex:1" onclick="app.obsConnect()">Connect</button>
+          <button class="btn btn-ghost btn-sm" style="flex:1" onclick="app.obsDisconnect()">Disconnect</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- OBS Scenes -->
+    <div class="panel">
+      <div class="panel-header">
+        <span>Scenes</span>
+        <button class="btn btn-ghost btn-sm" onclick="app.refreshScenes()">↻</button>
+      </div>
+      <div id="scene-grid" class="scene-grid">
+        <div class="text-muted text-sm" style="padding:4px;grid-column:1/-1;">Connect OBS to see scenes.</div>
+      </div>
+    </div>
+
+    <!-- Stream / Record controls -->
+    <div class="panel">
+      <div class="panel-header">Broadcast Control</div>
+      <div class="panel-body">
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;">
+          <button class="btn btn-success btn-sm" onclick="app.startStream()">▶ Start Stream</button>
+          <button class="btn btn-danger btn-sm" onclick="app.stopStream()">■ Stop Stream</button>
+          <button class="btn btn-ghost btn-sm" onclick="app.startRecord()">⏺ Start Rec</button>
+          <button class="btn btn-ghost btn-sm" onclick="app.stopRecord()">⏹ Stop Rec</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Overlay URLs for OBS Browser Sources -->
+    <div class="panel" style="flex:1;">
+      <div class="panel-header">Overlay Sources</div>
+      <div class="panel-body" style="padding:8px 12px;">
+        <div id="overlay-urls"></div>
+      </div>
+    </div>
+
+  </aside>
+
+</div><!-- #app -->
+
+<!-- Toast container -->
+<div id="toast-container"></div>
+
+<script src="js/app.js"></script>
+</body>
+</html>

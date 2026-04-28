@@ -1,0 +1,217 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>RL Broadcast — Standings</title>
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@400;600;700;800;900&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../shared/overlay-base.css">
+<style>
+  body { background: transparent; }
+
+  #standings-wrap {
+    position: absolute;
+    top: 80px;
+    right: 60px;
+    width: 380px;
+    opacity: 0;
+    transform: translateX(30px);
+    transition: opacity 0.5s ease, transform 0.5s ease;
+  }
+  #standings-wrap.visible {
+    opacity: 1;
+    transform: translateX(0);
+  }
+
+  .standings-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 10px 14px;
+    background: var(--primary);
+    border-radius: 6px 6px 0 0;
+    gap: 8px;
+  }
+  .standings-title {
+    font-size: 14px;
+    font-weight: 900;
+    letter-spacing: 0.15em;
+    text-transform: uppercase;
+  }
+  .standings-event {
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.08em;
+    color: rgba(255,255,255,0.7);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    max-width: 200px;
+  }
+
+  .standings-table {
+    background: rgba(10,10,20,0.93);
+    border-radius: 0 0 6px 6px;
+    overflow: hidden;
+    border: 1px solid rgba(255,255,255,0.06);
+    border-top: none;
+  }
+
+  .standings-col-header {
+    display: grid;
+    grid-template-columns: 32px 1fr 40px 40px 40px;
+    padding: 6px 12px;
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: rgba(255,255,255,0.4);
+    border-bottom: 1px solid rgba(255,255,255,0.06);
+  }
+
+  .standings-row {
+    display: grid;
+    grid-template-columns: 32px 1fr 40px 40px 40px;
+    padding: 8px 12px;
+    align-items: center;
+    border-bottom: 1px solid rgba(255,255,255,0.04);
+    animation: slideRight 0.3s ease forwards;
+    opacity: 0;
+    transition: background 0.2s ease;
+  }
+  .standings-row:last-child { border-bottom: none; }
+  .standings-row:hover { background: rgba(255,255,255,0.04); }
+
+  /* Stagger animation */
+  .standings-row:nth-child(1)  { animation-delay: 0.05s; }
+  .standings-row:nth-child(2)  { animation-delay: 0.10s; }
+  .standings-row:nth-child(3)  { animation-delay: 0.15s; }
+  .standings-row:nth-child(4)  { animation-delay: 0.20s; }
+  .standings-row:nth-child(5)  { animation-delay: 0.25s; }
+  .standings-row:nth-child(6)  { animation-delay: 0.30s; }
+  .standings-row:nth-child(7)  { animation-delay: 0.35s; }
+  .standings-row:nth-child(8)  { animation-delay: 0.40s; }
+
+  .placement {
+    font-size: 14px;
+    font-weight: 800;
+    color: rgba(255,255,255,0.5);
+    text-align: center;
+  }
+  .placement.top1 { color: #ffd700; }
+  .placement.top2 { color: #c0c0c0; }
+  .placement.top3 { color: #cd7f32; }
+
+  .team-cell {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+  }
+  .small-logo {
+    width: 22px;
+    height: 22px;
+    object-fit: contain;
+    flex-shrink: 0;
+  }
+  .team-cell-name {
+    font-size: 14px;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .stat-cell {
+    text-align: center;
+    font-size: 13px;
+    font-weight: 700;
+    font-family: 'Barlow Condensed', monospace;
+  }
+  .stat-cell.wins  { color: #4caf50; }
+  .stat-cell.losses { color: rgba(255,255,255,0.5); }
+
+  /* Highlight active team */
+  .standings-row.active {
+    background: rgba(255,69,0,0.12);
+    border-left: 3px solid var(--primary);
+  }
+  .standings-row.active2 {
+    background: rgba(30,144,255,0.12);
+    border-left: 3px solid var(--secondary);
+  }
+</style>
+</head>
+<body>
+
+<div id="standings-wrap">
+  <div class="standings-header">
+    <span class="standings-title">Standings</span>
+    <span id="event-name" class="standings-event"></span>
+  </div>
+  <div class="standings-table">
+    <div class="standings-col-header">
+      <span>#</span>
+      <span>Team</span>
+      <span style="text-align:center">W</span>
+      <span style="text-align:center">L</span>
+      <span style="text-align:center">Pts</span>
+    </div>
+    <div id="standings-body"></div>
+  </div>
+</div>
+
+<script src="../shared/overlay-client.js"></script>
+<script>
+const { setTextSafe, el } = window.overlayHelpers;
+
+const client = new OverlayClient();
+client.on('FULL_STATE', render);
+client.on('STATE_UPDATE', render);
+
+function render(state) {
+  if (!state) return;
+  const standings = state.standings || [];
+  const tourney = state.tournament || {};
+  const m = state.currentMatch || {};
+
+  el('standings-wrap').classList.toggle('visible', standings.length > 0);
+
+  // Find active event name
+  const evt = (tourney.events || []).find(e => e.id === tourney.activeEventId);
+  setTextSafe('event-name', evt?.name || tourney.name || '');
+
+  const body = el('standings-body');
+  body.innerHTML = '';
+
+  const activeIds = [m.team1?.id, m.team2?.id].filter(Boolean);
+
+  standings.slice(0, 16).forEach((entry, idx) => {
+    const row = document.createElement('div');
+    const isActive1 = activeIds[0] && String(entry.entrantId) === String(activeIds[0]);
+    const isActive2 = activeIds[1] && String(entry.entrantId) === String(activeIds[1]);
+    row.className = 'standings-row' + (isActive1 ? ' active' : isActive2 ? ' active2' : '');
+    row.style.animationDelay = `${idx * 0.05}s`;
+
+    const placeClass = entry.placement === 1 ? 'top1' : entry.placement === 2 ? 'top2' : entry.placement === 3 ? 'top3' : '';
+    const logo = entry.logo
+      ? `<img class="small-logo" src="${entry.logo}" alt="" onerror="this.style.display='none'">`
+      : '';
+
+    row.innerHTML = `
+      <div class="placement ${placeClass}">${entry.placement}</div>
+      <div class="team-cell">
+        ${logo}
+        <span class="team-cell-name">${entry.name || 'TBD'}</span>
+      </div>
+      <div class="stat-cell wins">${entry.wins ?? '—'}</div>
+      <div class="stat-cell losses">${entry.losses ?? '—'}</div>
+      <div class="stat-cell">${entry.points ?? '—'}</div>
+    `;
+    body.appendChild(row);
+  });
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,288 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>RL Broadcast — Series Tracker</title>
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@400;600;700;800;900&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../shared/overlay-base.css">
+<style>
+  body { background: transparent; }
+
+  #series-wrap {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+    width: 700px;
+    opacity: 0;
+    transition: opacity 0.5s ease;
+  }
+  #series-wrap.visible { opacity: 1; }
+
+  .series-header {
+    text-align: center;
+    margin-bottom: 16px;
+  }
+  .series-label {
+    font-size: 13px;
+    font-weight: 700;
+    letter-spacing: 0.2em;
+    text-transform: uppercase;
+    color: rgba(255,255,255,0.5);
+  }
+  .series-round {
+    font-size: 20px;
+    font-weight: 800;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    margin-top: 4px;
+  }
+
+  .teams-row {
+    display: flex;
+    align-items: center;
+    gap: 0;
+    background: var(--bg-panel);
+    border-radius: 8px;
+    overflow: hidden;
+    box-shadow: 0 12px 48px rgba(0,0,0,0.7);
+    border: 1px solid rgba(255,255,255,0.06);
+  }
+
+  .series-team {
+    flex: 1;
+    padding: 24px 20px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 10px;
+    position: relative;
+    overflow: hidden;
+  }
+  .series-team::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    opacity: 0.15;
+    background: var(--tc);
+  }
+
+  .series-logo {
+    width: 80px;
+    height: 80px;
+    object-fit: contain;
+    filter: drop-shadow(0 4px 12px rgba(0,0,0,0.5));
+    position: relative;
+    z-index: 1;
+  }
+  .series-team-name {
+    font-size: 22px;
+    font-weight: 800;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    position: relative;
+    z-index: 1;
+  }
+  .series-team-record {
+    font-size: 13px;
+    color: rgba(255,255,255,0.55);
+    letter-spacing: 0.06em;
+    position: relative;
+    z-index: 1;
+  }
+
+  /* Win circles */
+  .win-circles {
+    display: flex;
+    gap: 10px;
+    position: relative;
+    z-index: 1;
+  }
+  .win-circle {
+    width: 32px;
+    height: 32px;
+    border-radius: 50%;
+    border: 3px solid rgba(255,255,255,0.2);
+    transition: all 0.4s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+    position: relative;
+  }
+  .win-circle.filled {
+    border-color: transparent;
+    box-shadow: 0 0 16px var(--tc), inset 0 0 8px rgba(255,255,255,0.2);
+  }
+  .win-circle.filled::after {
+    content: '';
+    position: absolute;
+    inset: 3px;
+    border-radius: 50%;
+    background: rgba(255,255,255,0.15);
+  }
+
+  /* Big score display */
+  .series-score-block {
+    width: 120px;
+    flex-shrink: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 4px;
+    background: #0a0a14;
+    border-left: 1px solid rgba(255,255,255,0.07);
+    border-right: 1px solid rgba(255,255,255,0.07);
+    padding: 20px 0;
+  }
+  .series-score-display {
+    font-family: 'Barlow Condensed', monospace;
+    font-size: 72px;
+    font-weight: 900;
+    letter-spacing: -0.03em;
+    line-height: 1;
+    display: flex;
+    align-items: center;
+    gap: 4px;
+  }
+  .series-score-sep {
+    font-size: 36px;
+    color: rgba(255,255,255,0.25);
+    margin: 0 2px;
+    font-weight: 300;
+  }
+  .series-bo-label {
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.15em;
+    text-transform: uppercase;
+    color: rgba(255,255,255,0.4);
+    margin-top: 4px;
+  }
+
+  /* Game history row */
+  #game-history {
+    display: flex;
+    justify-content: center;
+    gap: 8px;
+    margin-top: 14px;
+    min-height: 28px;
+  }
+  .game-result {
+    width: 28px;
+    height: 28px;
+    border-radius: 4px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.05em;
+    animation: scaleIn 0.3s ease forwards;
+  }
+  .game-result.team1 { background: rgba(255,69,0,0.5); border: 1px solid rgba(255,69,0,0.8); }
+  .game-result.team2 { background: rgba(30,144,255,0.5); border: 1px solid rgba(30,144,255,0.8); }
+</style>
+</head>
+<body>
+
+<div id="series-wrap">
+  <div class="series-header">
+    <div class="series-label">SERIES SCORE</div>
+    <div id="series-round" class="series-round"></div>
+  </div>
+
+  <div class="teams-row">
+    <!-- Team 1 -->
+    <div id="st1" class="series-team" style="--tc: #ff4500;">
+      <img id="slogo1" class="series-logo" src="" alt="">
+      <div id="sname1" class="series-team-name">TEAM 1</div>
+      <div id="srecord1" class="series-team-record">0 – 0</div>
+      <div id="circles1" class="win-circles"></div>
+    </div>
+
+    <!-- Score -->
+    <div class="series-score-block">
+      <div class="series-score-display">
+        <span id="sscore1" style="color:#ff4500">0</span>
+        <span class="series-score-sep">–</span>
+        <span id="sscore2" style="color:#1e90ff">0</span>
+      </div>
+      <div id="sbo-label" class="series-bo-label">BEST OF 5</div>
+    </div>
+
+    <!-- Team 2 -->
+    <div id="st2" class="series-team" style="--tc: #1e90ff;">
+      <img id="slogo2" class="series-logo" src="" alt="">
+      <div id="sname2" class="series-team-name">TEAM 2</div>
+      <div id="srecord2" class="series-team-record">0 – 0</div>
+      <div id="circles2" class="win-circles"></div>
+    </div>
+  </div>
+
+  <!-- Per-game history -->
+  <div id="game-history"></div>
+</div>
+
+<script src="../shared/overlay-client.js"></script>
+<script>
+const { setTextSafe, setImgSafe, el } = window.overlayHelpers;
+
+const client = new OverlayClient();
+client.on('FULL_STATE', render);
+client.on('STATE_UPDATE', render);
+
+function render(state) {
+  if (!state?.currentMatch) return;
+  const m = state.currentMatch;
+  const t1 = m.team1, t2 = m.team2;
+
+  el('series-wrap').classList.add('visible');
+
+  const c1 = t1.color || '#ff4500';
+  const c2 = t2.color || '#1e90ff';
+
+  el('st1').style.setProperty('--tc', c1);
+  el('st2').style.setProperty('--tc', c2);
+
+  setImgSafe('slogo1', t1.logo); setImgSafe('slogo2', t2.logo);
+  setTextSafe('sname1', t1.name); setTextSafe('sname2', t2.name);
+  setTextSafe('srecord1', `${t1.wins ?? 0}W – ${t1.losses ?? 0}L`);
+  setTextSafe('srecord2', `${t2.wins ?? 0}W – ${t2.losses ?? 0}L`);
+
+  const sc1 = el('sscore1'); const sc2 = el('sscore2');
+  sc1.textContent = t1.score; sc1.style.color = c1;
+  sc2.textContent = t2.score; sc2.style.color = c2;
+
+  setTextSafe('sbo-label', `BEST OF ${m.bestOf || 5}`);
+  setTextSafe('series-round', m.round || '');
+
+  const needed = Math.ceil((m.bestOf || 5) / 2);
+  renderCircles('circles1', t1.score, needed, c1);
+  renderCircles('circles2', t2.score, needed, c2);
+
+  // Game history
+  const hist = el('game-history');
+  hist.innerHTML = '';
+  (m.gameHistory || []).forEach((g, i) => {
+    const div = document.createElement('div');
+    const isT1 = g.winner === 'team1';
+    div.className = `game-result ${isT1 ? 'team1' : 'team2'}`;
+    div.textContent = `G${i + 1}`;
+    div.title = isT1 ? t1.name : t2.name;
+    hist.appendChild(div);
+  });
+}
+
+function renderCircles(id, filled, total, color) {
+  const wrap = el(id);
+  if (!wrap) return;
+  wrap.innerHTML = '';
+  for (let i = 0; i < total; i++) {
+    const c = document.createElement('div');
+    c.className = 'win-circle' + (i < filled ? ' filled' : '');
+    c.style.background = i < filled ? color : '';
+    c.style.setProperty('--tc', color);
+    wrap.appendChild(c);
+  }
+}
+</script>
+</body>
+</html>

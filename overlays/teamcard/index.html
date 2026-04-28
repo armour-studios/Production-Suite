@@ -1,0 +1,218 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>RL Broadcast — Team Card</title>
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@400;600;700;800;900&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../shared/overlay-base.css">
+<style>
+  body { background: transparent; }
+
+  /* URL param: ?team=1 or ?team=2 */
+
+  #team-card {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+    width: 560px;
+    background: var(--bg-panel);
+    border-radius: 10px;
+    overflow: hidden;
+    box-shadow: 0 24px 80px rgba(0,0,0,0.8);
+    border: 1px solid rgba(255,255,255,0.07);
+    opacity: 0;
+    transition: opacity 0.5s ease;
+  }
+  #team-card.visible { opacity: 1; }
+
+  /* Color bar at top */
+  .card-accent-bar {
+    height: 5px;
+    background: var(--tc, var(--primary));
+    box-shadow: 0 0 20px var(--tc, var(--primary));
+  }
+
+  .card-body {
+    padding: 32px 32px 28px;
+  }
+
+  /* Logo + name row */
+  .card-hero {
+    display: flex;
+    align-items: center;
+    gap: 24px;
+    margin-bottom: 28px;
+  }
+  .card-logo-wrap {
+    width: 100px;
+    height: 100px;
+    flex-shrink: 0;
+    background: rgba(255,255,255,0.04);
+    border-radius: 8px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 8px;
+  }
+  .card-logo {
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+    filter: drop-shadow(0 4px 16px rgba(0,0,0,0.5));
+  }
+  .card-team-info {
+    flex: 1;
+    min-width: 0;
+  }
+  .card-seed {
+    font-size: 12px;
+    font-weight: 700;
+    letter-spacing: 0.15em;
+    text-transform: uppercase;
+    color: rgba(255,255,255,0.45);
+    margin-bottom: 4px;
+  }
+  .card-team-name {
+    font-size: 38px;
+    font-weight: 900;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    line-height: 1;
+    color: var(--tc, var(--primary));
+    text-shadow: 0 0 30px var(--tc, var(--primary));
+  }
+  .card-record-badge {
+    display: inline-block;
+    margin-top: 8px;
+    padding: 4px 10px;
+    background: rgba(255,255,255,0.08);
+    border-radius: 4px;
+    font-size: 13px;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    color: rgba(255,255,255,0.7);
+  }
+
+  /* Divider */
+  .card-divider {
+    height: 1px;
+    background: rgba(255,255,255,0.07);
+    margin-bottom: 20px;
+  }
+
+  /* Roster */
+  .roster-label {
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.18em;
+    text-transform: uppercase;
+    color: rgba(255,255,255,0.35);
+    margin-bottom: 12px;
+  }
+  .roster-list {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+  .roster-player {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    animation: slideLeft 0.35s ease forwards;
+    opacity: 0;
+  }
+  .roster-player:nth-child(1) { animation-delay: 0.1s; }
+  .roster-player:nth-child(2) { animation-delay: 0.2s; }
+  .roster-player:nth-child(3) { animation-delay: 0.3s; }
+  .roster-player:nth-child(4) { animation-delay: 0.4s; }
+
+  .player-avatar {
+    width: 38px;
+    height: 38px;
+    border-radius: 50%;
+    background: rgba(255,255,255,0.06);
+    border: 2px solid rgba(255,255,255,0.12);
+    object-fit: cover;
+    flex-shrink: 0;
+  }
+  .player-tag-wrap { flex: 1; min-width: 0; }
+  .player-prefix {
+    font-size: 11px;
+    color: var(--tc, var(--primary));
+    font-weight: 700;
+    letter-spacing: 0.06em;
+  }
+  .player-tag {
+    font-size: 18px;
+    font-weight: 800;
+    text-transform: uppercase;
+    letter-spacing: 0.03em;
+    line-height: 1;
+  }
+</style>
+</head>
+<body>
+
+<div id="team-card">
+  <div id="accent-bar" class="card-accent-bar"></div>
+  <div class="card-body">
+    <div class="card-hero">
+      <div class="card-logo-wrap">
+        <img id="card-logo" class="card-logo" src="" alt="">
+      </div>
+      <div class="card-team-info">
+        <div id="card-seed" class="card-seed"></div>
+        <div id="card-team-name" class="card-team-name">TEAM</div>
+        <div id="card-record" class="card-record-badge">0W – 0L</div>
+      </div>
+    </div>
+    <div class="card-divider"></div>
+    <div class="roster-label">Roster</div>
+    <div id="roster-list" class="roster-list"></div>
+  </div>
+</div>
+
+<script src="../shared/overlay-client.js"></script>
+<script>
+const { setTextSafe, setImgSafe, el } = window.overlayHelpers;
+
+const params = new URLSearchParams(location.search);
+const teamNum = parseInt(params.get('team') || '1');
+
+const client = new OverlayClient();
+client.on('FULL_STATE', render);
+client.on('STATE_UPDATE', render);
+
+function render(state) {
+  if (!state?.currentMatch) return;
+  const team = teamNum === 2 ? state.currentMatch.team2 : state.currentMatch.team1;
+
+  const card = el('team-card');
+  card.classList.add('visible');
+  card.style.setProperty('--tc', team.color || (teamNum === 1 ? '#ff4500' : '#1e90ff'));
+
+  setImgSafe('card-logo', team.logo);
+  setTextSafe('card-team-name', team.name || 'TEAM');
+  setTextSafe('card-seed', team.seed ? `SEED #${team.seed}` : '');
+  setTextSafe('card-record', `${team.wins ?? 0}W – ${team.losses ?? 0}L`);
+
+  const list = el('roster-list');
+  list.innerHTML = '';
+  (team.players || []).forEach((p, i) => {
+    const row = document.createElement('div');
+    row.className = 'roster-player';
+    row.style.animationDelay = `${0.1 + i * 0.1}s`;
+    row.innerHTML = `
+      ${p.avatar ? `<img class="player-avatar" src="${p.avatar}" alt="" onerror="this.style.display='none'">` : `<div class="player-avatar"></div>`}
+      <div class="player-tag-wrap">
+        ${p.prefix ? `<div class="player-prefix">${p.prefix}</div>` : ''}
+        <div class="player-tag">${p.tag || 'Unknown'}</div>
+      </div>
+    `;
+    list.appendChild(row);
+  });
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,377 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>RL Broadcast — Scoreboard</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@400;600;700;800;900&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../shared/overlay-base.css">
+<style>
+  body { background: transparent; }
+
+  /* ── Main bar ── */
+  #scoreboard {
+    position: absolute;
+    bottom: 80px;
+    left: 50%;
+    transform: translateX(-50%);
+    width: 860px;
+    height: 72px;
+    display: flex;
+    align-items: stretch;
+    overflow: hidden;
+    border-radius: 6px;
+    box-shadow: 0 8px 40px rgba(0,0,0,0.7);
+    opacity: 0;
+    transform: translateX(-50%) translateY(20px);
+    transition: opacity 0.5s ease, transform 0.5s ease;
+  }
+  #scoreboard.visible {
+    opacity: 1;
+    transform: translateX(-50%) translateY(0);
+  }
+
+  /* ── Team side (shared) ── */
+  .team-side {
+    flex: 1;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 0 18px;
+    position: relative;
+    overflow: hidden;
+  }
+  .team-side::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: var(--team-color, #1a1a2e);
+    opacity: 0.92;
+  }
+  .team-side::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(135deg, rgba(255,255,255,0.08) 0%, transparent 60%);
+  }
+
+  .team-logo-wrap {
+    position: relative;
+    width: 48px;
+    height: 48px;
+    flex-shrink: 0;
+    z-index: 1;
+  }
+  .team-logo-wrap img {
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+    filter: drop-shadow(0 2px 6px rgba(0,0,0,0.6));
+  }
+
+  .team-info {
+    position: relative;
+    z-index: 1;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+  }
+  .team-name {
+    font-size: 24px;
+    font-weight: 800;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    line-height: 1;
+    text-shadow: 0 2px 8px rgba(0,0,0,0.5);
+  }
+  .team-record {
+    font-size: 13px;
+    font-weight: 600;
+    color: rgba(255,255,255,0.65);
+    letter-spacing: 0.06em;
+    line-height: 1;
+  }
+
+  /* ── Right-side team flips layout ── */
+  #team2-side {
+    flex-direction: row-reverse;
+    text-align: right;
+  }
+  #team2-side .team-info { align-items: flex-end; }
+
+  /* ── Centre score block ── */
+  #score-block {
+    width: 160px;
+    flex-shrink: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0;
+    background: #0d0d18;
+    position: relative;
+    z-index: 2;
+  }
+  #score-block::before,
+  #score-block::after {
+    content: '';
+    position: absolute;
+    top: 0;
+    width: 1px;
+    height: 100%;
+    background: rgba(255,255,255,0.1);
+  }
+  #score-block::before { left: 0; }
+  #score-block::after  { right: 0; }
+
+  .score-num {
+    font-family: 'Barlow Condensed', monospace;
+    font-size: 52px;
+    font-weight: 900;
+    letter-spacing: -0.03em;
+    line-height: 1;
+    width: 58px;
+    text-align: center;
+    transition: transform 0.2s ease;
+  }
+  .score-num.pop { animation: scorePopIn 0.5s ease; }
+
+  .score-divider {
+    font-size: 28px;
+    font-weight: 300;
+    color: rgba(255,255,255,0.3);
+    margin: 0 2px;
+    line-height: 1;
+  }
+
+  /* ── Series dots row below ── */
+  #series-row {
+    position: absolute;
+    bottom: 56px;
+    left: 50%;
+    transform: translateX(-50%);
+    width: 860px;
+    display: flex;
+    justify-content: center;
+    gap: 32px;
+    opacity: 0;
+    transition: opacity 0.5s ease 0.3s;
+  }
+  #series-row.visible { opacity: 1; }
+
+  .series-team-dots {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+  }
+  .sdot {
+    width: 12px;
+    height: 12px;
+    border-radius: 50%;
+    border: 2px solid rgba(255,255,255,0.3);
+    transition: all 0.3s ease;
+  }
+  .sdot.won {
+    border-color: transparent;
+    box-shadow: 0 0 10px currentColor;
+  }
+
+  /* ── Round label ── */
+  #round-label {
+    position: absolute;
+    bottom: 46px;
+    left: 50%;
+    transform: translateX(-50%);
+    font-size: 12px;
+    font-weight: 700;
+    letter-spacing: 0.15em;
+    text-transform: uppercase;
+    color: rgba(255,255,255,0.5);
+    white-space: nowrap;
+    opacity: 0;
+    transition: opacity 0.5s ease 0.5s;
+  }
+  #round-label.visible { opacity: 1; }
+
+  /* ── Goal notification ── */
+  #goal-notification {
+    position: absolute;
+    top: 320px;
+    left: 50%;
+    transform: translateX(-50%) scale(0.8);
+    width: 480px;
+    padding: 18px 32px;
+    background: var(--bg-panel);
+    border-radius: 8px;
+    text-align: center;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.3s ease, transform 0.3s ease;
+    border: 1px solid rgba(255,255,255,0.1);
+  }
+  #goal-notification.visible {
+    opacity: 1;
+    transform: translateX(-50%) scale(1);
+  }
+  .goal-team-name {
+    font-size: 32px;
+    font-weight: 900;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    text-shadow: var(--glow-p);
+  }
+  .goal-label {
+    font-size: 14px;
+    font-weight: 700;
+    letter-spacing: 0.25em;
+    text-transform: uppercase;
+    color: rgba(255,255,255,0.6);
+    margin-top: 4px;
+  }
+</style>
+</head>
+<body>
+
+<!-- Round label -->
+<div id="round-label"></div>
+
+<!-- Series win dots -->
+<div id="series-row">
+  <div id="dots-team1" class="series-team-dots"></div>
+  <div id="dots-team2" class="series-team-dots"></div>
+</div>
+
+<!-- Main scoreboard bar -->
+<div id="scoreboard">
+  <!-- Team 1 -->
+  <div id="team1-side" class="team-side" style="--team-color: #ff4500;">
+    <div class="team-logo-wrap"><img id="logo1" src="" alt=""></div>
+    <div class="team-info">
+      <div id="name1" class="team-name">TEAM 1</div>
+      <div id="record1" class="team-record">0W – 0L</div>
+    </div>
+  </div>
+
+  <!-- Score block -->
+  <div id="score-block">
+    <span id="score1" class="score-num" style="color: #ff4500;">0</span>
+    <span class="score-divider">:</span>
+    <span id="score2" class="score-num" style="color: #1e90ff;">0</span>
+  </div>
+
+  <!-- Team 2 -->
+  <div id="team2-side" class="team-side" style="--team-color: #1e90ff;">
+    <div class="team-logo-wrap"><img id="logo2" src="" alt=""></div>
+    <div class="team-info">
+      <div id="name2" class="team-name">TEAM 2</div>
+      <div id="record2" class="team-record">0W – 0L</div>
+    </div>
+  </div>
+</div>
+
+<!-- Goal notification -->
+<div id="goal-notification">
+  <div id="goal-team-name" class="goal-team-name">TEAM NAME</div>
+  <div class="goal-label">SCORES!</div>
+</div>
+
+<script src="../shared/overlay-client.js"></script>
+<script>
+const { setTextSafe, setImgSafe, setStyleSafe, el } = window.overlayHelpers;
+
+let prevScore1 = 0;
+let prevScore2 = 0;
+
+const client = new OverlayClient();
+
+client.on('FULL_STATE', render);
+client.on('STATE_UPDATE', render);
+
+function render(state) {
+  if (!state?.currentMatch) return;
+  const { currentMatch: m, overlaySettings: os } = state;
+  const { team1: t1, team2: t2 } = m;
+
+  // Teams visible
+  el('scoreboard').classList.toggle('visible', m.status !== 'pending' || true);
+  el('series-row').classList.toggle('visible', m.status !== 'pending' || true);
+  el('round-label').classList.toggle('visible', !!m.round);
+
+  // Team colors
+  el('team1-side').style.setProperty('--team-color', t1.color || '#ff4500');
+  el('team2-side').style.setProperty('--team-color', t2.color || '#1e90ff');
+
+  // Logos
+  setImgSafe('logo1', t1.logo);
+  setImgSafe('logo2', t2.logo);
+
+  // Names
+  setTextSafe('name1', t1.name);
+  setTextSafe('name2', t2.name);
+
+  // Records
+  if (os?.showRecords) {
+    setTextSafe('record1', `${t1.wins ?? 0}W – ${t1.losses ?? 0}L`);
+    setTextSafe('record2', `${t2.wins ?? 0}W – ${t2.losses ?? 0}L`);
+  }
+
+  // Scores — pop animation on change
+  const s1 = el('score1');
+  const s2 = el('score2');
+
+  if (t1.score !== prevScore1) {
+    s1.textContent = t1.score;
+    s1.classList.remove('pop');
+    void s1.offsetWidth;
+    s1.classList.add('pop');
+    prevScore1 = t1.score;
+  }
+  if (t2.score !== prevScore2) {
+    s2.textContent = t2.score;
+    s2.classList.remove('pop');
+    void s2.offsetWidth;
+    s2.classList.add('pop');
+    prevScore2 = t2.score;
+  }
+
+  s1.style.color = t1.color || '#ff4500';
+  s2.style.color = t2.color || '#1e90ff';
+
+  // Round
+  setTextSafe('round-label', m.round || '');
+
+  // Series dots
+  const winsNeeded = Math.ceil((m.bestOf || 5) / 2);
+  renderDots('dots-team1', t1.score, winsNeeded, t1.color || '#ff4500');
+  renderDots('dots-team2', t2.score, winsNeeded, t2.color || '#1e90ff');
+
+  // Notification
+  if (state.notification?.visible) {
+    el('goal-notification').classList.add('visible');
+    setTextSafe('goal-team-name', state.notification.message);
+    const gn = el('goal-notification');
+    const notifColor = state.notification.team === 1 ? t1.color : t2.color;
+    if (notifColor) gn.style.borderColor = notifColor;
+  } else {
+    el('goal-notification').classList.remove('visible');
+  }
+}
+
+function renderDots(containerId, wins, needed, color) {
+  const container = el(containerId);
+  if (!container) return;
+  container.innerHTML = '';
+  for (let i = 0; i < needed; i++) {
+    const dot = document.createElement('div');
+    dot.className = 'sdot' + (i < wins ? ' won' : '');
+    dot.style.color = color;
+    if (i < wins) dot.style.background = color;
+    container.appendChild(dot);
+  }
+}
+</script>
+</body>
+</html>

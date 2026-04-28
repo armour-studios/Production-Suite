@@ -1,0 +1,160 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>RL Broadcast — Lower Third</title>
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@400;600;700;800;900&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../shared/overlay-base.css">
+<style>
+  body { background: transparent; }
+
+  #lower-third {
+    position: absolute;
+    bottom: 120px;
+    left: 60px;
+    width: 520px;
+    display: flex;
+    align-items: stretch;
+    overflow: hidden;
+    border-radius: 4px;
+    box-shadow: 0 8px 32px rgba(0,0,0,0.6);
+  }
+
+  /* Slide in from left */
+  #lower-third.entering {
+    animation: ltSlideIn 0.5s cubic-bezier(0.25, 0.46, 0.45, 0.94) forwards;
+  }
+  #lower-third.exiting {
+    animation: ltSlideOut 0.4s cubic-bezier(0.55, 0.055, 0.675, 0.19) forwards;
+  }
+  @keyframes ltSlideIn {
+    from { transform: translateX(-120%); opacity: 0; }
+    to   { transform: translateX(0);     opacity: 1; }
+  }
+  @keyframes ltSlideOut {
+    from { transform: translateX(0);     opacity: 1; }
+    to   { transform: translateX(-120%); opacity: 0; }
+  }
+
+  /* Color accent stripe */
+  .lt-stripe {
+    width: 5px;
+    background: var(--primary);
+    flex-shrink: 0;
+  }
+
+  /* Optional logo box */
+  .lt-logo-box {
+    width: 60px;
+    background: rgba(0,0,0,0.85);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 8px;
+    flex-shrink: 0;
+  }
+  .lt-logo-box img {
+    width: 40px;
+    height: 40px;
+    object-fit: contain;
+  }
+  .lt-logo-box.hidden { display: none; }
+
+  /* Text block */
+  .lt-text {
+    flex: 1;
+    background: rgba(8, 8, 18, 0.93);
+    padding: 10px 16px;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    gap: 3px;
+    min-width: 0;
+  }
+  .lt-line1 {
+    font-size: 22px;
+    font-weight: 900;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    line-height: 1;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .lt-line2 {
+    font-size: 13px;
+    font-weight: 600;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: var(--primary);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    line-height: 1;
+  }
+  .lt-line2:empty { display: none; }
+
+  /* Type variants */
+  .lt-type-caster .lt-stripe   { background: #9b59b6; }
+  .lt-type-caster .lt-line2    { color: #9b59b6; }
+  .lt-type-analyst .lt-stripe  { background: #1e90ff; }
+  .lt-type-analyst .lt-line2   { color: #1e90ff; }
+  .lt-type-team .lt-stripe     { background: var(--primary); }
+  .lt-type-sponsor .lt-stripe  { background: var(--gold); }
+  .lt-type-sponsor .lt-line2   { color: var(--gold); }
+</style>
+</head>
+<body>
+
+<div id="lower-third" class="lt-type-player">
+  <div class="lt-stripe"></div>
+  <div id="lt-logo-box" class="lt-logo-box hidden">
+    <img id="lt-logo" src="" alt="">
+  </div>
+  <div class="lt-text">
+    <div id="lt-line1" class="lt-line1">PLAYER NAME</div>
+    <div id="lt-line2" class="lt-line2"></div>
+  </div>
+</div>
+
+<script src="../shared/overlay-client.js"></script>
+<script>
+const { setTextSafe, setImgSafe, el } = window.overlayHelpers;
+
+const lt = el('lower-third');
+let isVisible = false;
+
+const client = new OverlayClient();
+client.on('FULL_STATE', render);
+client.on('STATE_UPDATE', render);
+
+function render(state) {
+  if (!state?.lowerThird) return;
+  const ld = state.lowerThird;
+
+  if (ld.visible && !isVisible) {
+    isVisible = true;
+    setTextSafe('lt-line1', ld.line1 || '');
+    setTextSafe('lt-line2', ld.line2 || '');
+
+    lt.className = `lt-type-${ld.type || 'player'}`;
+
+    const logoBox = el('lt-logo-box');
+    if (ld.logoUrl) {
+      logoBox.classList.remove('hidden');
+      setImgSafe('lt-logo', ld.logoUrl);
+    } else {
+      logoBox.classList.add('hidden');
+    }
+
+    lt.classList.remove('exiting');
+    lt.classList.add('entering');
+  } else if (!ld.visible && isVisible) {
+    isVisible = false;
+    lt.classList.remove('entering');
+    lt.classList.add('exiting');
+  }
+}
+</script>
+</body>
+</html>
